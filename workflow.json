@@ -1,0 +1,467 @@
+{
+  "name": "Google reviews reply drafts",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyX",
+              "value": 15,
+              "unit": "minutes"
+            }
+          ]
+        },
+        "event": "reviewAdded",
+        "account": {
+          "__rl": true,
+          "mode": "name",
+          "value": "accounts/YOUR_ACCOUNT_ID"
+        },
+        "location": {
+          "__rl": true,
+          "mode": "name",
+          "value": "locations/YOUR_LOCATION_ID"
+        }
+      },
+      "id": "a1f0c6b2-0001-4a00-9000-000000000001",
+      "name": "New Google Review",
+      "type": "n8n-nodes-base.googleBusinessProfileTrigger",
+      "typeVersion": 1,
+      "position": [0, 300],
+      "credentials": {
+        "googleBusinessProfileOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Business Profile account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f-01",
+              "name": "business_name",
+              "value": "YOUR_BUSINESS_NAME",
+              "type": "string"
+            },
+            {
+              "id": "f-02",
+              "name": "tone",
+              "value": "Warm, polite and brief. Address the reviewer by first name when it is available. Never promise refunds or compensation.",
+              "type": "string"
+            },
+            {
+              "id": "f-03",
+              "name": "auto_publish_min_stars",
+              "value": 4,
+              "type": "number"
+            },
+            {
+              "id": "f-04",
+              "name": "review_name",
+              "value": "={{ $json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "f-05",
+              "name": "reviewer",
+              "value": "={{ $json.reviewer?.displayName ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "f-06",
+              "name": "stars",
+              "value": "={{ ({ ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5 })[$json.starRating] ?? 0 }}",
+              "type": "number"
+            },
+            {
+              "id": "f-07",
+              "name": "comment",
+              "value": "={{ $json.comment ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "f-08",
+              "name": "review_date",
+              "value": "={{ $json.createTime ?? '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1f0c6b2-0002-4a00-9000-000000000002",
+      "name": "Settings and Review Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Review of {{ $json.business_name }}\nStars: {{ $json.stars }}\nReviewer: {{ $json.reviewer }}\nText: {{ $json.comment || '(no text)' }}",
+        "hasOutputParser": true,
+        "messages": {
+          "messageValues": [
+            {
+              "type": "SystemMessagePromptTemplate",
+              "message": "=You handle Google reviews for {{ $json.business_name }}.\n\nTask 1. Classify the review.\n- language: ISO 639-1 code of the review text. Use \"en\" if there is no text.\n- sentiment: one of positive, neutral, negative, mixed.\n- topics: up to 4 short lowercase tags (for example service, price, delivery, staff).\n- needs_human: true if the review mentions a legal threat, health or safety, discrimination, a named employee, a refund or compensation demand, suspected fake content, or anything you cannot answer without internal information. Also true when the rating and the text contradict each other.\n- needs_human_reason: one short sentence when needs_human is true, otherwise an empty string.\n\nTask 2. Write a reply to the review.\n- Write it in the language of the review.\n- Tone: {{ $json.tone }}\n- Maximum 80 words. Plain text, no emojis, no hashtags.\n- Thank the reviewer. Mention one concrete point from the review when there is text.\n- Do not invent facts, offers, prices, opening hours or contact details.\n- For negative reviews, acknowledge the problem and invite the reviewer to contact the business directly, without promising an outcome.\n\nReturn only the JSON object defined by the output format."
+            }
+          ]
+        }
+      },
+      "id": "a1f0c6b2-0003-4a00-9000-000000000003",
+      "name": "Classify and Draft Reply",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-4.1-mini",
+        "options": {
+          "temperature": 0.3
+        }
+      },
+      "id": "a1f0c6b2-0004-4a00-9000-000000000004",
+      "name": "OpenRouter Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [480, 520],
+      "credentials": {
+        "openRouterApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "OpenRouter account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schemaType": "fromJson",
+        "jsonSchemaExample": "{\n  \"language\": \"en\",\n  \"sentiment\": \"positive\",\n  \"topics\": [\"service\", \"staff\"],\n  \"needs_human\": false,\n  \"needs_human_reason\": \"\",\n  \"reply\": \"Thank you for your review.\"\n}"
+      },
+      "id": "a1f0c6b2-0005-4a00-9000-000000000005",
+      "name": "Classification Output Format",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [660, 520]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "r-01",
+              "name": "review_name",
+              "value": "={{ $('Settings and Review Fields').item.json.review_name }}",
+              "type": "string"
+            },
+            {
+              "id": "r-02",
+              "name": "review_date",
+              "value": "={{ $('Settings and Review Fields').item.json.review_date }}",
+              "type": "string"
+            },
+            {
+              "id": "r-03",
+              "name": "reviewer",
+              "value": "={{ $('Settings and Review Fields').item.json.reviewer }}",
+              "type": "string"
+            },
+            {
+              "id": "r-04",
+              "name": "stars",
+              "value": "={{ $('Settings and Review Fields').item.json.stars }}",
+              "type": "number"
+            },
+            {
+              "id": "r-05",
+              "name": "comment",
+              "value": "={{ $('Settings and Review Fields').item.json.comment }}",
+              "type": "string"
+            },
+            {
+              "id": "r-06",
+              "name": "language",
+              "value": "={{ $json.output.language }}",
+              "type": "string"
+            },
+            {
+              "id": "r-07",
+              "name": "sentiment",
+              "value": "={{ $json.output.sentiment }}",
+              "type": "string"
+            },
+            {
+              "id": "r-08",
+              "name": "topics",
+              "value": "={{ ($json.output.topics ?? []).join(', ') }}",
+              "type": "string"
+            },
+            {
+              "id": "r-09",
+              "name": "needs_human",
+              "value": "={{ $json.output.needs_human }}",
+              "type": "boolean"
+            },
+            {
+              "id": "r-10",
+              "name": "needs_human_reason",
+              "value": "={{ $json.output.needs_human_reason }}",
+              "type": "string"
+            },
+            {
+              "id": "r-11",
+              "name": "reply",
+              "value": "={{ $json.output.reply }}",
+              "type": "string"
+            },
+            {
+              "id": "r-12",
+              "name": "auto_publish",
+              "value": "={{ $('Settings and Review Fields').item.json.stars >= $('Settings and Review Fields').item.json.auto_publish_min_stars && !$json.output.needs_human && $json.output.reply.trim() !== '' }}",
+              "type": "boolean"
+            },
+            {
+              "id": "r-13",
+              "name": "status",
+              "value": "={{ $('Settings and Review Fields').item.json.stars >= $('Settings and Review Fields').item.json.auto_publish_min_stars && !$json.output.needs_human && $json.output.reply.trim() !== '' ? 'published' : 'sent_for_review' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1f0c6b2-0006-4a00-9000-000000000006",
+      "name": "Build Review Record",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [840, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c-01",
+              "leftValue": "={{ $json.auto_publish }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a1f0c6b2-0007-4a00-9000-000000000007",
+      "name": "Can Auto-Publish?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [1080, 300]
+    },
+    {
+      "parameters": {
+        "resource": "review",
+        "operation": "reply",
+        "account": {
+          "__rl": true,
+          "mode": "name",
+          "value": "accounts/YOUR_ACCOUNT_ID"
+        },
+        "location": {
+          "__rl": true,
+          "mode": "name",
+          "value": "locations/YOUR_LOCATION_ID"
+        },
+        "review": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $json.review_name }}"
+        },
+        "reply": "={{ $json.reply }}"
+      },
+      "id": "a1f0c6b2-0008-4a00-9000-000000000008",
+      "name": "Publish Reply",
+      "type": "n8n-nodes-base.googleBusinessProfile",
+      "typeVersion": 1,
+      "position": [1340, 180],
+      "credentials": {
+        "googleBusinessProfileOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Business Profile account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SLACK_CHANNEL_ID"
+        },
+        "text": "=Review needs a human decision. Nothing was published.\nStars: {{ $json.stars }} | Sentiment: {{ $json.sentiment }} | Topics: {{ $json.topics }}\nReviewer: {{ $json.reviewer }}\nReview: {{ $json.comment || '(no text)' }}\nFlag: {{ $json.needs_human ? $json.needs_human_reason : 'Below the auto-publish star threshold' }}\n\nDraft reply ({{ $json.language }}):\n{{ $json.reply }}\n\nReview ID: {{ $json.review_name }}",
+        "otherOptions": {}
+      },
+      "id": "a1f0c6b2-0009-4a00-9000-000000000009",
+      "name": "Send Draft to Team",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [1340, 420],
+      "credentials": {
+        "slackApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Reviews"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "logged_at": "={{ $now.toISO() }}",
+            "review_date": "={{ $('Build Review Record').item.json.review_date }}",
+            "review_id": "={{ $('Build Review Record').item.json.review_name }}",
+            "reviewer": "={{ $('Build Review Record').item.json.reviewer }}",
+            "stars": "={{ $('Build Review Record').item.json.stars }}",
+            "comment": "={{ $('Build Review Record').item.json.comment }}",
+            "language": "={{ $('Build Review Record').item.json.language }}",
+            "sentiment": "={{ $('Build Review Record').item.json.sentiment }}",
+            "topics": "={{ $('Build Review Record').item.json.topics }}",
+            "needs_human": "={{ $('Build Review Record').item.json.needs_human }}",
+            "needs_human_reason": "={{ $('Build Review Record').item.json.needs_human_reason }}",
+            "reply": "={{ $('Build Review Record').item.json.reply }}",
+            "status": "={{ $('Build Review Record').item.json.status }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            { "id": "logged_at", "displayName": "logged_at", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "review_date", "displayName": "review_date", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "review_id", "displayName": "review_id", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "reviewer", "displayName": "reviewer", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "stars", "displayName": "stars", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "comment", "displayName": "comment", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "language", "displayName": "language", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "sentiment", "displayName": "sentiment", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "topics", "displayName": "topics", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "needs_human", "displayName": "needs_human", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "needs_human_reason", "displayName": "needs_human_reason", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "reply", "displayName": "reply", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "status", "displayName": "status", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "id": "a1f0c6b2-0010-4a00-9000-000000000010",
+      "name": "Log to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [1600, 300],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## Setup\n1. Set the Google Business Profile account and location in the trigger and in Publish Reply.\n2. Connect credentials: Google Business Profile, OpenRouter, Slack, Google Sheets.\n3. Replace YOUR_SHEET_ID and YOUR_SLACK_CHANNEL_ID.\n4. Create the sheet tab and header row described in the README.",
+        "height": 200,
+        "width": 420
+      },
+      "id": "a1f0c6b2-0011-4a00-9000-000000000011",
+      "name": "Note: Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-40, 40]
+    },
+    {
+      "parameters": {
+        "content": "## Business name, tone and star threshold\nEdit them in Settings and Review Fields. The classification and reply rules are in the system message of Classify and Draft Reply. The model is set in OpenRouter Chat Model.",
+        "height": 200,
+        "width": 420
+      },
+      "id": "a1f0c6b2-0012-4a00-9000-000000000012",
+      "name": "Note: Prompt and tone",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [420, 40]
+    },
+    {
+      "parameters": {
+        "content": "## Auto-publish rule\nA reply is published only when stars are at or above the threshold and needs_human is false. Everything else goes to Slack as a draft and is not published. Change the rule in Build Review Record (auto_publish).",
+        "height": 200,
+        "width": 420
+      },
+      "id": "a1f0c6b2-0013-4a00-9000-000000000013",
+      "name": "Note: Auto-publish rule",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [880, 40]
+    }
+  ],
+  "connections": {
+    "New Google Review": {
+      "main": [[{ "node": "Settings and Review Fields", "type": "main", "index": 0 }]]
+    },
+    "Settings and Review Fields": {
+      "main": [[{ "node": "Classify and Draft Reply", "type": "main", "index": 0 }]]
+    },
+    "OpenRouter Chat Model": {
+      "ai_languageModel": [[{ "node": "Classify and Draft Reply", "type": "ai_languageModel", "index": 0 }]]
+    },
+    "Classification Output Format": {
+      "ai_outputParser": [[{ "node": "Classify and Draft Reply", "type": "ai_outputParser", "index": 0 }]]
+    },
+    "Classify and Draft Reply": {
+      "main": [[{ "node": "Build Review Record", "type": "main", "index": 0 }]]
+    },
+    "Build Review Record": {
+      "main": [[{ "node": "Can Auto-Publish?", "type": "main", "index": 0 }]]
+    },
+    "Can Auto-Publish?": {
+      "main": [
+        [{ "node": "Publish Reply", "type": "main", "index": 0 }],
+        [{ "node": "Send Draft to Team", "type": "main", "index": 0 }]
+      ]
+    },
+    "Publish Reply": {
+      "main": [[{ "node": "Log to Google Sheets", "type": "main", "index": 0 }]]
+    },
+    "Send Draft to Team": {
+      "main": [[{ "node": "Log to Google Sheets", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
